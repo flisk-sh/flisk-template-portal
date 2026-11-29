@@ -1,6 +1,6 @@
 # Flisk portal template
 
-A small API portal you can put in front of any OpenAI-style HTTP API: **sign in with GitHub, create API keys, see usage**, and a metered `/v1/*` proxy that checks the key. One Bun service, no database, no npm runtime dependencies. Built and run locally with [Flisk](https://github.com/flisk-sh/flisk).
+A small API portal you can put in front of any OpenAI-style HTTP API: **sign in with GitHub, create API keys, see usage**. It also has a metered `/v1/*` proxy that checks the key. One Bun service, no database, no npm runtime dependencies. Built and run locally with [Flisk](https://github.com/flisk-sh/flisk).
 
 It started as the console for a small hosted model, so the example upstream is a local Ollama server. Point `UPSTREAM_URL` at anything else.
 
