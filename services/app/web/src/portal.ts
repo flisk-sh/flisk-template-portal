@@ -1,6 +1,6 @@
 // The portal: GitHub sign-in, API keys, and a metered proxy to an upstream HTTP API. No dependencies.
 // createPortal() returns a fetch handler over standard Request/Response, so tests drive it without a socket.
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -25,7 +25,25 @@ interface User { id: string; login: string; name: string; avatar: string; create
 interface Key { id: string; userId: string; name: string; hash: string; prefix: string; last4: string; created: string; lastUsed: string | null; requests: number; input: number; output: number; revoked: boolean }
 interface Db { users: Record<string, User>; keys: Key[] }
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const SCRYPT_N = 1 << 14;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 32;
+const hashApiKey = (s: string) => {
+  const salt = randomBytes(16);
+  const derived = scryptSync(s, salt, SCRYPT_KEYLEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P });
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString("base64url")}$${derived.toString("base64url")}`;
+};
+const verifyApiKey = (s: string, encoded: string) => {
+  const [algo, nStr, rStr, pStr, saltB64, hashB64] = encoded.split("$");
+  if (algo !== "scrypt" || !nStr || !rStr || !pStr || !saltB64 || !hashB64) return false;
+  const n = Number(nStr), r = Number(rStr), p = Number(pStr);
+  if (!Number.isFinite(n) || !Number.isFinite(r) || !Number.isFinite(p)) return false;
+  const salt = Buffer.from(saltB64, "base64url");
+  const expected = Buffer.from(hashB64, "base64url");
+  const actual = scryptSync(s, salt, expected.length, { N: n, r, p });
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+};
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const SESSION_DAYS = 7;
 
@@ -47,8 +65,8 @@ export function createPortal(opts: PortalOptions) {
 
   // A preview run (a CI runner with a public link) has no sign-in: one key comes from a secret instead. Only its hash is stored.
   if (opts.bootstrapKey) {
-    const hash = sha(opts.bootstrapKey);
-    if (!db.keys.some((k) => k.hash === hash)) {
+    const hash = hashApiKey(opts.bootstrapKey);
+    if (!db.keys.some((k) => verifyApiKey(opts.bootstrapKey!, k.hash))) {
       db.users.bootstrap ??= { id: "bootstrap", login: "preview", name: "Preview key", avatar: "", created: new Date().toISOString() };
       db.keys.push({ id: randomBytes(6).toString("hex"), userId: "bootstrap", name: "preview", hash, prefix: opts.bootstrapKey.slice(0, 5), last4: opts.bootstrapKey.slice(-4), created: new Date().toISOString(), lastUsed: null, requests: 0, input: 0, output: 0, revoked: false });
       save();
