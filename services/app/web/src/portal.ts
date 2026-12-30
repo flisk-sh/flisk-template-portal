@@ -124,7 +124,7 @@ export function createPortal(opts: PortalOptions) {
       if (!opts.devLogin) return json(403, { error: "dev login is off" });
       return redirect("/?section=keys", { "set-cookie": sessionCookie(upsertUser(await opts.devLogin())) });
     }
-    if (path === "/auth/logout") return redirect("/", { "set-cookie": "fi_session=; Max-Age=0; Path=/" });
+    if ((path === "/auth/signout" || path === "/auth/logout")) return redirect("/", { "set-cookie": "fi_session=; Max-Age=0; Path=/" });
 
     // ---- console API (session cookie)
     if (path.startsWith("/api/")) {
