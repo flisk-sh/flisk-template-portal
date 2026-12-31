@@ -114,7 +114,7 @@ async function show(tab){tab=names[tab]?tab:"keys";if(!me)me=await api("/api/me"
   const pane=(me||tab==="docs")?tab:"login";
   $$(".pane").forEach(p=>p.classList.toggle("on",p.id==="p-"+pane));$$("aside [data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
   $("#title").textContent=pane==="login"?"Sign in":names[tab];$("#who").textContent=me?"@"+me.login:"Not signed in";$("#signout").style.display=me?"":"none";
-  try{history.replaceState(null,"","?section="+tab)}catch(e){}
+  try{history.replaceState(null,"","/"+tab)}catch(e){}
   if(me||tab==="docs")load(tab)}
 $$("aside [data-tab]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.tab)));
 $("#newkey").addEventListener("click",async()=>{const name=prompt("Name for this key","default");if(name===null)return;
@@ -124,6 +124,6 @@ $("#newkey").addEventListener("click",async()=>{const name=prompt("Name for this
   if(cfg.oauth){const a=document.createElement("a");a.className="btn solid";a.href="/auth/github";a.textContent="Sign in with GitHub";btns.appendChild(a)}
   if(cfg.dev){const a=document.createElement("a");a.className="btn"+(cfg.oauth?"":" solid");a.href="/auth/dev";a.textContent=cfg.oauth?"Use local gh login":"Sign in with local GitHub (gh)";btns.appendChild(a);$("#login-note").textContent="Local dev sign-in: uses the GitHub account that gh is logged in as on the machine running this server."}
   if(!cfg.oauth&&!cfg.dev)$("#login-note").textContent="Sign-in is not configured on this server. See the README.";
-  show(new URLSearchParams(location.search).get("section")||"keys")})();
+  show(location.pathname.slice(1)||"keys")})();
 </script>
 </body></html>
