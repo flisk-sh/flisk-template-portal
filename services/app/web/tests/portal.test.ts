@@ -234,3 +234,12 @@ describe("pages", () => {
     expect(await home.text()).toContain("Sign in with GitHub");
   });
 });
+
+describe("pages", () => {
+  it("serves each page at its own path and leads the old address there", async () => {
+    const p = make();
+    for (const path of ["/", "/keys", "/usage", "/docs"]) expect((await p.fetch(req(path))).status).toBe(200);
+    const old = await p.fetch(req("/?section=usage&lang=uk"));
+    expect([old.status, old.headers.get("location")]).toEqual([301, "/usage?lang=uk"]);
+  });
+});

@@ -28,6 +28,7 @@ interface Db { users: Record<string, User>; keys: Key[] }
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const SESSION_DAYS = 7;
+const PAGES = ["keys", "usage", "docs"];
 
 export function createPortal(opts: PortalOptions) {
   const maxBody = opts.maxBody ?? 64 * 1024;
@@ -60,7 +61,7 @@ export function createPortal(opts: PortalOptions) {
 
   const json = (code: number, body: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
-  const redirect = (to: string, headers: Record<string, string> = {}) => new Response(null, { status: 302, headers: { location: to, ...headers } });
+  const redirect = (to: string, headers: Record<string, string> = {}, status = 302) => new Response(null, { status, headers: { location: to, ...headers } });
   const sessionCookie = (uid: string) => {
     const p = b64({ uid, exp: Date.now() + SESSION_DAYS * 864e5 });
     return `fi_session=${p}.${sign(p)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure ? "; Secure" : ""}`;
@@ -96,7 +97,13 @@ export function createPortal(opts: PortalOptions) {
     const path = url.pathname;
 
     if (req.method === "GET" && path === "/health") return json(200, { status: "ok" });
-    if (req.method === "GET" && (path === "/" || path === "/index.html"))
+    // `?section=x`, the address a page had before, leads to its path (flisk-sh/.github ADR-0024).
+    const section = url.searchParams.get("section") ?? "";
+    if (req.method === "GET" && path === "/" && PAGES.includes(section)) {
+      url.searchParams.delete("section");
+      return redirect(`/${section}${url.search}`, {}, 301);
+    }
+    if (req.method === "GET" && (path === "/" || path === "/index.html" || PAGES.includes(path.slice(1))))
       return new Response(readFileSync(join(opts.publicDir, "index.html")), { headers: { "content-type": "text/html; charset=utf-8" } });
     if (path === "/api/config") return json(200, { name: opts.name ?? "Portal", oauth: Boolean(opts.github), dev: Boolean(opts.devLogin), base: opts.publicUrl, models: opts.allowedModels ?? [] });
 
@@ -118,11 +125,11 @@ export function createPortal(opts: PortalOptions) {
       const gh = (await (await doFetch("https://api.github.com/user", { headers: { authorization: `Bearer ${tok.access_token}`, "user-agent": "flisk-portal" } })).json()) as GithubUser;
       if (!gh.id || !gh.login) return json(400, { error: "could not read the GitHub profile" });
       if (opts.allowedLogins?.length && !opts.allowedLogins.some((l) => l.toLowerCase() === String(gh.login).toLowerCase())) return json(403, { error: `@${gh.login} is not allowed to sign in here` });
-      return redirect("/?section=keys", { "set-cookie": sessionCookie(upsertUser(gh)) });
+      return redirect("/keys", { "set-cookie": sessionCookie(upsertUser(gh)) });
     }
     if (path === "/auth/dev") {
       if (!opts.devLogin) return json(403, { error: "dev login is off" });
-      return redirect("/?section=keys", { "set-cookie": sessionCookie(upsertUser(await opts.devLogin())) });
+      return redirect("/keys", { "set-cookie": sessionCookie(upsertUser(await opts.devLogin())) });
     }
     if ((path === "/auth/signout" || path === "/auth/logout")) return redirect("/", { "set-cookie": "fi_session=; Max-Age=0; Path=/" });
 
